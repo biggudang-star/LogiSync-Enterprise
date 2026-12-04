@@ -11,7 +11,7 @@
 
 var CONFIG = {
   // Tempel URL hasil Deploy > New deployment > Web app (akhiran /exec)
-  API_URL: "https://script.google.com/macros/s/<DEPLOY_ID>/exec",
+  API_URL: "https://script.google.com/macros/s/AKfycbxcX2rSDU5ltgiG7lcWD9_OMq8Od7D3_KRnp0C-cfM4YXIWmIZ0FWHFrpZ-281j2nxm9g/exec",
   SESSION_KEY: "logisync.session",
   QUEUE_KEY: "logisync.queue",
   TIMEOUT_MS: 20000,
