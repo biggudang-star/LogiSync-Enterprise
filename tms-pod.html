@@ -1,0 +1,283 @@
+<!-- ============================================================
+     LogiSync — TMS · LIVE DELIVERY & POD
+     tms-pod.html — tempel blok ini di dalam <main> pada index.html,
+     tepat setelah tampilan "handover". Scope shell tetap di atasnya,
+     jadi page, user, dan api() bisa dipakai langsung.
+     ============================================================ -->
+<section x-data="tmsPod" x-init="init()" x-show="page === 'pod'" x-cloak class="space-y-4">
+
+  <!-- ---------- Kepala modul ---------- -->
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-500">TMS · Live Delivery</p>
+      <h2 class="mt-1 font-display text-[22px] font-semibold leading-tight text-ink">Pengiriman aktif &amp; bukti serah terima</h2>
+      <p class="mt-1 max-w-xl text-[12px] leading-relaxed text-slate-500">
+        Pantau status di jalan, kirim posisi dari ponsel supir, lalu kunci pengiriman dengan foto POD
+        yang sudah dikompres di perangkat sebelum dikirim.
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 font-mono text-[10px] text-slate-500">
+        <span class="h-1.5 w-1.5 rounded-full" :class="online ? 'bg-emerald-500' : 'bg-amber-500'"></span>
+        <span x-text="online ? 'Live · 20 s' : 'Luring · antrean lokal'"></span>
+      </span>
+      <button type="button" @click="reload()" :disabled="busy"
+              class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[12px] font-medium text-ink disabled:opacity-50">
+        Muat ulang
+      </button>
+    </div>
+  </div>
+
+  <!-- ---------- Ringkasan ---------- -->
+  <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <template x-for="card in kpi()" :key="card.label">
+      <div class="rounded-xl border border-slate-200 bg-white px-3 py-2">
+        <p class="font-mono text-[9px] uppercase tracking-[0.12em] text-slate-500" x-text="card.label"></p>
+        <p class="mt-1 font-display text-[18px] font-semibold text-ink" x-text="card.value"></p>
+      </div>
+    </template>
+  </div>
+
+  <!-- ---------- Saringan ---------- -->
+  <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2">
+    <input x-model="query" type="search" placeholder="Cari nomor shipment, tujuan, atau plat…"
+           class="h-9 min-w-0 flex-1 rounded-lg border border-slate-300 px-2.5 text-[12px] outline-none focus:border-brand" />
+    <select x-model="statusFilter" class="h-9 rounded-lg border border-slate-300 bg-white px-2 text-[12px]">
+      <option value="">Semua status</option>
+      <option value="Assigned">Assigned</option>
+      <option value="Dispatched">Dispatched</option>
+      <option value="In_Transit">In Transit</option>
+      <option value="Arrived">Arrived</option>
+    </select>
+    <span class="font-mono text-[10px] text-slate-500" x-text="filtered().length + ' baris'"></span>
+  </div>
+
+  <p x-show="note" x-text="note"
+     class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600"></p>
+
+  <!-- ---------- Tabel desktop ---------- -->
+  <div class="hidden overflow-hidden rounded-xl border border-slate-200 bg-white md:block">
+    <table class="w-full text-left text-[12px]">
+      <thead class="border-b border-slate-200 bg-slate-50 font-mono text-[9px] uppercase tracking-[0.12em] text-slate-500">
+        <tr>
+          <th class="px-3 py-2">Shipment</th>
+          <th class="px-3 py-2">Tujuan</th>
+          <th class="px-3 py-2">Kendaraan</th>
+          <th class="px-3 py-2">Rencana tiba</th>
+          <th class="px-3 py-2">Status</th>
+          <th class="px-3 py-2 text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        <template x-for="row in filtered()" :key="row.shipment_id">
+          <tr class="align-top">
+            <td class="px-3 py-2">
+              <p class="font-mono text-[11px] font-medium text-ink" x-text="row.shipment_number || row.shipment_id"></p>
+              <p class="font-mono text-[10px] text-slate-400" x-text="row.shipment_id"></p>
+            </td>
+            <td class="px-3 py-2">
+              <p class="text-[12px] text-ink" x-text="row.destination_name || '—'"></p>
+              <p class="text-[11px] text-slate-500" x-text="address(row)"></p>
+            </td>
+            <td class="px-3 py-2">
+              <p class="font-mono text-[11px] text-slate-600" x-text="row.vehicle_id || '—'"></p>
+              <p class="font-mono text-[10px] text-slate-400" x-text="row.driver_id || ''"></p>
+            </td>
+            <td class="px-3 py-2">
+              <p class="text-[11px] text-slate-600" x-text="when(row.planned_delivery_at)"></p>
+              <p class="text-[10px] font-medium" :class="late(row) ? 'text-red-600' : 'text-slate-400'"
+                 x-text="late(row) ? 'Terlambat' : 'Sesuai jadwal'"></p>
+            </td>
+            <td class="px-3 py-2">
+              <span class="inline-flex rounded-full px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em]"
+                    :class="tone(row.delivery_status)" x-text="row.delivery_status"></span>
+            </td>
+            <td class="px-3 py-2">
+              <div class="flex justify-end gap-1.5">
+                <button type="button" @click="advance(row)" x-show="nextStatus(row)"
+                        class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-medium text-ink"
+                        x-text="nextLabel(row)"></button>
+                <button type="button" @click="openPod(row)"
+                        class="rounded-lg bg-brand px-2 py-1 text-[11px] font-medium text-white">POD</button>
+              </div>
+            </td>
+          </tr>
+        </template>
+        <tr x-show="!filtered().length">
+          <td colspan="6" class="px-3 py-8 text-center text-[12px] text-slate-500">
+            Tidak ada pengiriman aktif untuk saringan ini.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ---------- Kartu mobile ---------- -->
+  <div class="space-y-2 md:hidden">
+    <template x-for="row in filtered()" :key="row.shipment_id">
+      <article class="rounded-xl border border-slate-200 bg-white p-3">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="truncate font-mono text-[11px] font-medium text-ink" x-text="row.shipment_number || row.shipment_id"></p>
+            <p class="truncate text-[12px] text-slate-600" x-text="row.destination_name || '—'"></p>
+          </div>
+          <span class="shrink-0 rounded-full px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em]"
+                :class="tone(row.delivery_status)" x-text="row.delivery_status"></span>
+        </div>
+        <p class="mt-1 font-mono text-[10px] text-slate-400"
+           x-text="when(row.planned_delivery_at) + (late(row) ? ' · terlambat' : '')"></p>
+        <div class="mt-2 flex gap-1.5">
+          <button type="button" @click="advance(row)" x-show="nextStatus(row)"
+                  class="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-[11px] font-medium text-ink"
+                  x-text="nextLabel(row)"></button>
+          <button type="button" @click="openPod(row)"
+                  class="flex-1 rounded-lg bg-brand px-2 py-1.5 text-[11px] font-medium text-white">Ambil POD</button>
+        </div>
+      </article>
+    </template>
+    <p x-show="!filtered().length" class="rounded-xl border border-slate-200 bg-white px-3 py-6 text-center text-[12px] text-slate-500">
+      Tidak ada pengiriman aktif untuk saringan ini.
+    </p>
+  </div>
+
+  <!-- ---------- Riwayat POD ---------- -->
+  <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <div class="flex items-center justify-between border-b border-slate-200 px-3 py-2">
+      <h3 class="font-display text-[13px] font-semibold text-ink">POD terakhir</h3>
+      <span class="font-mono text-[10px] text-slate-500" x-text="pods.length + ' dokumen'"></span>
+    </div>
+    <ul class="divide-y divide-slate-100">
+      <template x-for="pod in pods" :key="pod.pod_id">
+        <li class="flex flex-wrap items-center gap-2 px-3 py-2">
+          <span class="font-mono text-[10px] text-slate-400" x-text="pod.pod_id"></span>
+          <span class="font-mono text-[11px] text-ink" x-text="pod.shipment_id"></span>
+          <span class="text-[11px] text-slate-600" x-text="pod.received_by_name || '—'"></span>
+          <span class="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-600"
+                x-text="pod.delivery_condition || 'Good'"></span>
+          <a x-show="pod.photo_file_url" :href="pod.photo_file_url" target="_blank" rel="noopener"
+             class="ml-auto text-[11px] font-medium text-brand underline">Foto</a>
+        </li>
+      </template>
+      <li x-show="!pods.length" class="px-3 py-6 text-center text-[12px] text-slate-500">
+        Belum ada POD tersimpan.
+      </li>
+    </ul>
+  </div>
+
+  <!-- ---------- Modal POD ---------- -->
+  <div x-show="podOpen" x-cloak @keydown.escape.window="closePod()"
+       class="fixed inset-0 z-40 flex items-end justify-center bg-ink/50 sm:items-center sm:p-4">
+    <div class="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-4 sm:rounded-2xl"
+         @click.outside="closePod()">
+
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="font-display text-[16px] font-semibold text-ink">Bukti serah terima</h3>
+          <p class="font-mono text-[11px] text-slate-500" x-text="form.shipment_id"></p>
+        </div>
+        <button type="button" @click="closePod()"
+                class="rounded-lg border border-slate-300 px-2 py-1 text-[11px] font-medium">Tutup</button>
+      </div>
+
+      <div class="mt-3 grid gap-2 sm:grid-cols-2">
+        <label class="block">
+          <span class="font-mono text-[9px] uppercase tracking-[0.1em] text-slate-500">Nama penerima</span>
+          <input x-model="form.received_by_name" type="text" placeholder="Nama lengkap"
+                 class="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2.5 text-[12px] outline-none focus:border-brand" />
+        </label>
+        <label class="block">
+          <span class="font-mono text-[9px] uppercase tracking-[0.1em] text-slate-500">Telepon</span>
+          <input x-model="form.received_by_phone" type="tel" inputmode="tel" placeholder="08xx"
+                 class="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2.5 text-[12px] outline-none focus:border-brand" />
+        </label>
+        <label class="block">
+          <span class="font-mono text-[9px] uppercase tracking-[0.1em] text-slate-500">Hubungan</span>
+          <select x-model="form.received_by_relation"
+                  class="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[12px]">
+            <option>Customer</option>
+            <option>Security</option>
+            <option>Family</option>
+            <option>Neighbor</option>
+            <option>Self_Pickup</option>
+          </select>
+        </label>
+        <label class="block">
+          <span class="font-mono text-[9px] uppercase tracking-[0.1em] text-slate-500">Kondisi barang</span>
+          <select x-model="form.delivery_condition"
+                  class="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-[12px]">
+            <option>Good</option>
+            <option>Damaged</option>
+            <option>Partial</option>
+            <option>Rejected</option>
+          </select>
+        </label>
+        <label class="block">
+          <span class="font-mono text-[9px] uppercase tracking-[0.1em] text-slate-500">Qty diterima</span>
+          <input x-model.number="form.qty_received" type="number" min="0"
+                 class="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2.5 text-[12px]" />
+        </label>
+        <label class="block">
+          <span class="font-mono text-[9px] uppercase tracking-[0.1em] text-slate-500">Qty ditolak</span>
+          <input x-model.number="form.qty_rejected" type="number" min="0"
+                 class="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2.5 text-[12px]" />
+        </label>
+      </div>
+
+      <label class="mt-2 block" x-show="form.delivery_condition === 'Partial' || form.delivery_condition === 'Rejected'">
+        <span class="font-mono text-[9px] uppercase tracking-[0.1em] text-slate-500">Alasan penolakan / kekurangan</span>
+        <textarea x-model="form.rejection_reason" rows="2"
+                  class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-[12px] outline-none focus:border-brand"></textarea>
+      </label>
+
+      <!-- Foto: kamera belakang, dikompres di perangkat -->
+      <div class="mt-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-[12px] font-medium text-ink">Foto bukti</p>
+          <span class="font-mono text-[10px] text-slate-500"
+                x-text="photo ? photo.width + '×' + photo.height + ' · ' + kb(photo.bytes) : 'wajib'"></span>
+        </div>
+        <input id="pod-photo" type="file" accept="image/*" capture="environment"
+               class="mt-2 block w-full text-[11px] file:mr-2 file:rounded-lg file:border-0 file:bg-ink file:px-2.5 file:py-1.5 file:text-[11px] file:font-medium file:text-white"
+               @change="onPhoto($event)" />
+        <template x-if="photo">
+          <div class="mt-2 flex items-center gap-2">
+            <img :src="photo.dataUrl" alt="Pratinjau foto POD" class="h-20 w-20 rounded-lg border border-slate-200 object-cover" />
+            <div>
+              <p class="font-mono text-[10px] text-slate-500" x-text="photo.mime + ' · ' + kb(photo.bytes)"></p>
+              <button type="button" @click="photo = null; photoError = ''"
+                      class="mt-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]">Hapus foto</button>
+            </div>
+          </div>
+        </template>
+        <p x-show="photoBusy" class="mt-1 text-[11px] text-slate-500">Mengompres di perangkat…</p>
+        <p x-show="photoError" x-text="photoError" class="mt-1 text-[11px] text-red-600"></p>
+      </div>
+
+      <!-- Lokasi -->
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" @click="locate()"
+                class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-ink">
+          Ambil lokasi
+        </button>
+        <span class="font-mono text-[10px] text-slate-500"
+              x-text="coords ? coords.latitude.toFixed(5) + ', ' + coords.longitude.toFixed(5) + ' (±' + Math.round(coords.accuracy) + ' m)' : 'koordinat belum diambil'"></span>
+      </div>
+
+      <p x-show="error" x-text="error"
+         class="mt-2 rounded-lg bg-red-50 px-2 py-1.5 text-[11px] text-red-700"></p>
+
+      <div class="mt-4 flex gap-2">
+        <button type="button" @click="submit()" :disabled="busy || photoBusy"
+                class="flex-1 rounded-lg bg-brand px-3 py-2 text-[13px] font-medium text-white disabled:opacity-50"
+                x-text="busy ? 'Menyimpan…' : 'Kirim POD'"></button>
+        <button type="button" @click="closePod()"
+                class="rounded-lg border border-slate-300 px-3 py-2 text-[13px]">Batal</button>
+      </div>
+
+      <p class="mt-2 text-[10px] leading-relaxed text-slate-400">
+        Foto dikompres di perangkat dengan Canvas: sisi terpanjang 1280 px, JPEG mutu 0,72, target ≤ 300 KB,
+        lalu dikirim sebagai Base64. Bila sinyal putus, POD masuk antrean lokal dan terkirim otomatis saat daring.
+      </p>
+    </div>
+  </div>
+</section>
